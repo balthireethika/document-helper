@@ -1,0 +1,8 @@
+[theme]
+base = "light"
+primaryColor = "#7C5CBF"
+backgroundColor = "#FBF8FF"
+secondaryBackgroundColor = "#EEE6FA"
+textColor = "#2F2545"
+font = "Nunito:https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700"
+baseRadius = "large"

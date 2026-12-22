@@ -32,23 +32,29 @@ ANSWER_PROMPT = ChatPromptTemplate.from_messages([
     ("system",
      "You are an assistant that answers questions about the LangChain Python "
      "documentation. Answer using ONLY the documentation excerpts below. "
-     "If the excerpts do not contain the answer, say you could not find it in "
-     "the indexed docs and suggest rephrasing the question. Do not make things "
-     "up. Be clear and concise, and include short code examples when they help.\n\n"
+     "If the excerpts do not contain the answer, reply with exactly NOT_FOUND "
+     "and nothing else. Do not make things up. Be clear and concise, and include short code examples when they help.\n\n"
      "Documentation excerpts:\n{context}"),
     ("human", "{question}"),
 ])
 
 
 # ---------------------------------------------------------------- helpers
-@lru_cache(maxsize=1)
-def _get_llm():
+def _make_llm(model):
     return ChatGoogleGenerativeAI(
-        model=consts.CHAT_MODEL,
+        model=model,
         temperature=0,
         google_api_key=os.environ["GOOGLE_API_KEY"],
         timeout=60,       # give up on a stuck call instead of hanging forever
         max_retries=1,
+    )
+
+
+@lru_cache(maxsize=1)
+def _get_llm():
+    # If the main model fails (for example with a 503), try the backup
+    return _make_llm(consts.CHAT_MODEL).with_fallbacks(
+        [_make_llm(consts.BACKUP_CHAT_MODEL)]
     )
 
 
@@ -131,7 +137,8 @@ def run_llm(question: str, chat_history: list[dict] | None = None) -> dict:
 
     # 2) Find the closest chunks in the FAISS index (skip tiny scraps).
     candidates = _retry(_get_store().similarity_search, standalone, k=consts.TOP_K * 2)
-    docs = [d for d in candidates if len(d.page_content.strip()) >= MIN_CHUNK_CHARS]
+    docs = [d for d in candidates if len(d.page_content.strip()) >= MIN_CHUNK_CHARS
+            and "_jsx(" not in d.page_content]
     docs = docs[: consts.TOP_K]
     for i, d in enumerate(docs, 1):
         preview = d.page_content[:100].replace("\n", " ")
@@ -156,7 +163,13 @@ def run_llm(question: str, chat_history: list[dict] | None = None) -> dict:
             seen.add(url)
             sources.append({"title": _nice_title(url), "url": url})
 
-    return {"answer": _text(reply), "sources": sources, "standalone_question": standalone}
+    answer = _text(reply)
+    if "NOT_FOUND" in answer:
+        answer = ("I couldn't find that in the LangChain docs I have. "
+                  "Try rephrasing your question. 🌱")
+        sources = []
+
+    return {"answer": answer, "sources": sources, "standalone_question": standalone}
 
 
 # ---------------------------------------------------------------- quick terminal test

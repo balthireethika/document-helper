@@ -36,3 +36,5 @@ CHAT_MODEL = "gemini-flash-lite-latest"
 # ---------- Retrieval and memory ----------
 TOP_K = 4              # chunks retrieved per question
 HISTORY_MESSAGES = 6   # last messages used to rewrite follow-ups
+
+BACKUP_CHAT_MODEL = "gemini-3.5-flash-lite"
